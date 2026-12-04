@@ -1,0 +1,1588 @@
+--============================================================
+--  EXILIES · BLOX FRUITS PVP HUB
+--  PC: teclas + keybinds      Mobile: botones táctiles
+--============================================================
+
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local UserInputService  = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Stats             = game:GetService("Stats")
+local Camera            = workspace.CurrentCamera
+local LP                = Players.LocalPlayer
+local mouse             = LP:GetMouse()
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local CommE   = Remotes:WaitForChild("CommE")
+
+--==================== SELECTOR DE VERSIÓN ====================
+local PLATFORM
+local playerGui = LP:WaitForChild("PlayerGui")
+
+do
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "EXILIES_Launch"
+    sg.ResetOnSpawn = false
+    sg.IgnoreGuiInset = true
+    sg.DisplayOrder = 500
+    sg.Parent = playerGui
+
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.fromScale(1, 1)
+    bg.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+    bg.BorderSizePixel = 0
+    bg.Parent = sg
+
+    local card = Instance.new("Frame")
+    card.Size = UDim2.fromOffset(300, 230)
+    card.Position = UDim2.new(0.5, -150, 0.5, -115)
+    card.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+    card.BorderSizePixel = 0
+    card.Parent = bg
+    local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 12); cc.Parent = card
+    local cs = Instance.new("UIStroke"); cs.Color = Color3.fromRGB(48, 48, 62); cs.Parent = card
+
+    local t = Instance.new("TextLabel")
+    t.Size = UDim2.new(1, 0, 0, 26)
+    t.Position = UDim2.fromOffset(0, 20)
+    t.BackgroundTransparency = 1
+    t.Text = "EXILIES"
+    t.TextColor3 = Color3.new(1, 1, 1)
+    t.Font = Enum.Font.GothamBold
+    t.TextSize = 22
+    t.Parent = card
+
+    local sub = Instance.new("TextLabel")
+    sub.Size = UDim2.new(1, 0, 0, 18)
+    sub.Position = UDim2.fromOffset(0, 48)
+    sub.BackgroundTransparency = 1
+    sub.Text = "selecciona tu versión"
+    sub.TextColor3 = Color3.fromRGB(130, 130, 145)
+    sub.Font = Enum.Font.Gotham
+    sub.TextSize = 12
+    sub.Parent = card
+
+    local detected = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) and "Mobile" or "PC"
+
+    local function option(name, y, desc)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -40, 0, 44)
+        b.Position = UDim2.fromOffset(20, y)
+        b.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+        b.BorderSizePixel = 0
+        b.Text = ""
+        b.AutoButtonColor = false
+        b.Parent = card
+        local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = b
+
+        local n = Instance.new("TextLabel")
+        n.Size = UDim2.new(1, -20, 0, 20)
+        n.Position = UDim2.fromOffset(12, 4)
+        n.BackgroundTransparency = 1
+        n.Text = name .. (detected == name and "  ·  detectado" or "")
+        n.TextColor3 = Color3.new(1, 1, 1)
+        n.Font = Enum.Font.GothamBold
+        n.TextSize = 13
+        n.TextXAlignment = Enum.TextXAlignment.Left
+        n.Parent = b
+
+        local d = Instance.new("TextLabel")
+        d.Size = UDim2.new(1, -20, 0, 14)
+        d.Position = UDim2.fromOffset(12, 25)
+        d.BackgroundTransparency = 1
+        d.Text = desc
+        d.TextColor3 = Color3.fromRGB(120, 120, 135)
+        d.Font = Enum.Font.Gotham
+        d.TextSize = 10
+        d.TextXAlignment = Enum.TextXAlignment.Left
+        d.Parent = b
+
+        b.MouseButton1Click:Connect(function()
+            PLATFORM = name
+            sg:Destroy()
+        end)
+    end
+
+    option("PC", 80, "teclas + keybinds")
+    option("Mobile", 130, "botones táctiles")
+end
+
+repeat task.wait(0.05) until PLATFORM
+
+local isPC = PLATFORM == "PC"
+
+--==================== CONFIG ====================
+local CFG = {
+    Silent = {
+        Enabled = true,
+        Mode = "hold",
+        FOV = 280,
+        Target = "Players",
+        Part = "Root",
+        Window = 0.15,
+        Method = "keypress",
+    },
+    Visible = { Enabled = false, Smooth = 0.25 },
+    ESP     = { Enabled = true, Distance = 600, NPC = false },
+    Combo   = { Enabled = true, Delay = 220, Skills = "Z,X,C,V", Preset = "Custom" },
+    Macro   = {
+        Enabled = false,
+        Start = "Nada",
+        AutoDelay = true,
+        Manual = 120,
+        Slots = { "", "", "", "", "", "", "", "", "", "" },
+    },
+    Dodge   = { Enabled = true, Cooldown = 12 },
+    Misc    = { WalkSpeed = 0, JumpPower = 0 },
+    TP      = { Offset = 3, BossOnly = false },
+    Keys    = {
+        Silent = Enum.KeyCode.Q,
+        Combo  = Enum.KeyCode.E,
+        Macro  = Enum.KeyCode.R,
+        Dodge  = Enum.KeyCode.F,
+    },
+}
+
+if not isPC then
+    CFG.Silent.Method = "remote"
+end
+
+local CD = { Z = 6, X = 8, C = 10, V = 15 }
+local holdingAim, holdingCombo, holdingMacro = false, false, false
+local lastFire, lastDodge, spoofUntil = {}, 0, 0
+local current = nil
+local activeTab
+
+--==================== PRESETS ====================
+local PRESETS = {
+    ["Dark"]     = { skills = "Z,X,C,V", cd = { Z = 6, X = 8, C = 10, V = 14 } },
+    ["Light"]    = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 11, V = 16 } },
+    ["Ice"]      = { skills = "Z,X,C,V", cd = { Z = 8, X = 7, C = 11, V = 18 } },
+    ["Magma"]    = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 12, V = 20 } },
+    ["Quake"]    = { skills = "Z,X,C,V", cd = { Z = 9, X = 10, C = 13, V = 22 } },
+    ["Buddha"]   = { skills = "Z,X",       cd = { Z = 8, X = 11 } },
+    ["Dough"]    = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 12, V = 19 } },
+    ["Dragon"]   = { skills = "Z,X,C,V", cd = { Z = 8, X = 10, C = 13, V = 21 } },
+    ["Kitsune"]  = { skills = "Z,X,C,V", cd = { Z = 6, X = 8, C = 11, V = 17 } },
+    ["Leopard"]  = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 12, V = 18 } },
+    ["Venom"]    = { skills = "Z,X,C,V", cd = { Z = 8, X = 10, C = 13, V = 20 } },
+    ["Shadow"]   = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 12, V = 18 } },
+    ["Rumble"]   = { skills = "Z,X,C,V", cd = { Z = 7, X = 8, C = 11, V = 16 } },
+    ["Portal"]   = { skills = "Z,X,C,V", cd = { Z = 9, X = 11, C = 14, V = 20 } },
+    ["Blizzard"] = { skills = "Z,X,C,V", cd = { Z = 8, X = 10, C = 12, V = 19 } },
+    ["Gravity"]  = { skills = "Z,X,C,V", cd = { Z = 9, X = 11, C = 13, V = 21 } },
+    ["Rubber"]   = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 11, V = 17 } },
+    ["Barrier"]  = { skills = "Z,X,C,V", cd = { Z = 8, X = 10, C = 12, V = 18 } },
+    ["Sand"]     = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 11, V = 16 } },
+    ["Flame"]    = { skills = "Z,X,C,V", cd = { Z = 7, X = 8, C = 11, V = 17 } },
+    ["Spirit"]   = { skills = "Z,X,C,V", cd = { Z = 8, X = 10, C = 13, V = 20 } },
+    ["Control"]  = { skills = "Z,X,C,V", cd = { Z = 9, X = 10, C = 13, V = 22 } },
+    ["Sound"]    = { skills = "Z,X,C,V", cd = { Z = 7, X = 9, C = 12, V = 18 } },
+    ["Gas"]      = { skills = "Z,X,C,V", cd = { Z = 8, X = 10, C = 13, V = 19 } },
+    ["Yeti"]     = { skills = "Z,X,C,V", cd = { Z = 8, X = 11, C = 13, V = 20 } },
+    ["Creation"] = { skills = "Z,X,C,V", cd = { Z = 9, X = 11, C = 14, V = 23 } },
+    ["Pain"]     = { skills = "Z,X,C,V", cd = { Z = 8, X = 10, C = 12, V = 18 } },
+    ["Chop"]     = { skills = "Z,X",       cd = { Z = 6, X = 9 } },
+    ["Spring"]   = { skills = "Z,X",       cd = { Z = 6, X = 8 } },
+    ["Smoke"]    = { skills = "Z,X",       cd = { Z = 6, X = 8 } },
+    ["Bomb"]     = { skills = "Z,X,C",     cd = { Z = 7, X = 9, C = 12 } },
+    ["Spike"]    = { skills = "Z,X,C",     cd = { Z = 7, X = 9, C = 12 } },
+    ["Falcon"]   = { skills = "Z,X",       cd = { Z = 7, X = 9 } },
+    ["Revive"]   = { skills = "Z,X,C,V",   cd = { Z = 8, X = 10, C = 12, V = 20 } },
+    ["Love"]     = { skills = "Z,X,C",     cd = { Z = 8, X = 10, C = 13 } },
+}
+
+--==================== HELPERS ====================
+local function alive(char)
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    return hum and hum.Health > 0
+end
+
+local function myRoot()
+    return alive(LP.Character) and LP.Character:FindFirstChild("HumanoidRootPart") or nil
+end
+
+local function partOf(model, root)
+    if CFG.Silent.Part == "Head" then
+        return model:FindFirstChild("Head") or root
+    end
+    return root
+end
+
+local function scanPlayers(list, root)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP and alive(p.Character) then
+            local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local d = (hrp.Position - root.Position).Magnitude
+                if d <= CFG.Silent.FOV then
+                    list[#list + 1] = {
+                        model = p.Character, root = hrp, aim = partOf(p.Character, hrp),
+                        dist = d, name = p.Name,
+                    }
+                end
+            end
+        end
+    end
+end
+
+local function scanNPCs(list, root)
+    for _, folderName in ipairs({ "Enemies", "NPCs" }) do
+        local folder = workspace:FindFirstChild(folderName)
+        if folder then
+            for _, m in ipairs(folder:GetChildren()) do
+                local hum = m:FindFirstChildOfClass("Humanoid")
+                local hrp = m:FindFirstChild("HumanoidRootPart")
+                if hum and hrp and hum.Health > 0 and m ~= LP.Character then
+                    local d = (hrp.Position - root.Position).Magnitude
+                    if d <= CFG.Silent.FOV then
+                        list[#list + 1] = {
+                            model = m, root = hrp, aim = partOf(m, hrp),
+                            dist = d, name = m.Name,
+                        }
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function getEnemies()
+    local list, root = {}, myRoot()
+    if not root then return list end
+    if CFG.Silent.Target ~= "NPCs" then scanPlayers(list, root) end
+    if CFG.Silent.Target ~= "Players" then scanNPCs(list, root) end
+    table.sort(list, function(a, b) return a.dist < b.dist end)
+    return list
+end
+
+--==================== TARGET ====================
+local function bestTarget()
+    local center = Camera.ViewportSize / 2
+    local best, score = nil, math.huge
+    for _, e in ipairs(getEnemies()) do
+        local pos, onScreen = Camera:WorldToViewportPoint(e.aim.Position)
+        if onScreen then
+            local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+            if d < CFG.Silent.FOV / 2 and d < score then
+                best, score = e, d
+            end
+        end
+    end
+    return best
+end
+
+local function validTarget(t)
+    if not t then return false end
+    local hum = t.model and t.model:FindFirstChildOfClass("Humanoid")
+    return hum ~= nil and hum.Health > 0 and t.aim.Parent ~= nil
+end
+
+task.spawn(function()
+    while task.wait(0.05) do
+        local active = CFG.Silent.Enabled and (CFG.Silent.Mode == "always" or holdingAim)
+        if not active then
+            current = nil
+        elseif validTarget(current) then
+            -- mantener objetivo
+        else
+            current = bestTarget()
+        end
+    end
+end)
+
+local function spoofing()
+    return current ~= nil and os.clock() <= spoofUntil
+end
+
+local function aimCF()
+    return CFrame.new(Camera.CFrame.Position, current.aim.Position)
+end
+
+--==================== HOOKS ====================
+pcall(function()
+    local mt = getrawmetatable(Camera)
+    local old = mt.__index
+    setreadonly(mt, false)
+    mt.__index = function(self, key)
+        if self == Camera and spoofing() and (key == "CFrame" or key == "Focus") then
+            return aimCF()
+        end
+        return old(self, key)
+    end
+    setreadonly(mt, true)
+end)
+
+pcall(function()
+    local mt = getrawmetatable(mouse)
+    local old = mt.__index
+    setreadonly(mt, false)
+    mt.__index = function(self, key)
+        if self == mouse and spoofing() then
+            if key == "Hit" or key == "Target" then return current.aim end
+            if key == "UnitRay" then
+                return Ray.new(Camera.CFrame.Position, (current.aim.Position - Camera.CFrame.Position).Unit * 2000)
+            end
+        end
+        return old(self, key)
+    end
+    setreadonly(mt, true)
+end)
+
+pcall(function()
+    local oldNamecall
+    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+        if getnamecallmethod() == "FireServer" and self == CommE and spoofing() then
+            local args = { ... }
+            if args[1] == "KeyPress" then
+                local pack = { args[1], args[2], current.aim.Position }
+                for i = 3, #args do pack[#pack + 1] = args[i] end
+                return oldNamecall(self, table.unpack(pack))
+            end
+        end
+        return oldNamecall(self, ...)
+    end)
+end)
+
+--==================== DISPARO ====================
+local function press(keyCode, hold)
+    if type(keypress) == "function" then
+        keypress(keyCode)
+        task.delay(hold or 0.03, function() pcall(keyrelease, keyCode) end)
+        return true
+    end
+    return false
+end
+
+local function fire(key)
+    if current then spoofUntil = os.clock() + CFG.Silent.Window end
+    local kc = Enum.KeyCode[key]
+    if CFG.Silent.Method == "keypress" and kc and press(kc.Value) then return end
+    pcall(function() CommE:FireServer("KeyPress", key) end)
+end
+
+RunService.RenderStepped:Connect(function()
+    if CFG.Visible.Enabled and holdingAim and current then
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, current.aim.Position), CFG.Visible.Smooth)
+    end
+end)
+
+--==================== COMBO ====================
+task.spawn(function()
+    while task.wait(CFG.Combo.Delay / 1000) do
+        if not (CFG.Combo.Enabled and holdingCombo and current) then continue end
+        local now = os.clock()
+        for k in string.gmatch(CFG.Combo.Skills:upper(), "[^,%s]+") do
+            if now - (lastFire[k] or 0) >= (CD[k] or 5) then
+                lastFire[k] = now
+                fire(k)
+                break
+            end
+        end
+    end
+end)
+
+--==================== MACRO ====================
+local SLOT_BASE = {
+    ["1"] = 110, ["2"] = 120, ["3"] = 130, ["4"] = 150,
+    Z = 90, X = 95, C = 105, V = 140, F = 90, G = 90, H = 90,
+}
+
+local function getPing()
+    local p = 60
+    pcall(function()
+        p = Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    return p
+end
+
+local function autoDelay(key)
+    return math.clamp((SLOT_BASE[key] or 100) + getPing() * 0.45, 55, 320)
+end
+
+local function runMacro()
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+    for i = 1, 10 do
+        if not (CFG.Macro.Enabled and holdingMacro) then break end
+        local key = CFG.Macro.Slots[i]
+        if key and key ~= "" then
+            fire(key)
+            task.wait((CFG.Macro.AutoDelay and autoDelay(key) or CFG.Macro.Manual) / 1000)
+        end
+    end
+    task.wait(0.15)
+end
+
+task.spawn(function()
+    while task.wait(0.05) do
+        if CFG.Macro.Enabled and holdingMacro then runMacro() end
+    end
+end)
+
+--==================== DODGE ====================
+local function dodge()
+    if not CFG.Dodge.Enabled or os.clock() - lastDodge < CFG.Dodge.Cooldown / 10 then return end
+    lastDodge = os.clock()
+    spoofUntil = os.clock() + CFG.Silent.Window
+    if press(CFG.Keys.Dodge.Value) then return end
+    pcall(function() CommE:FireServer("Dodge") end)
+end
+
+--==================== ESP ====================
+local espData = {}
+
+local function removeESP(model)
+    local d = espData[model]
+    if not d then return end
+    for _, o in ipairs(d) do pcall(function() o:Destroy() end) end
+    espData[model] = nil
+end
+
+local function buildESP(model, label, color)
+    local hrp = model:FindFirstChild("HumanoidRootPart")
+    if not hrp or espData[model] then return end
+
+    local hl = Instance.new("Highlight")
+    hl.Adornee = model
+    hl.FillColor = color
+    hl.FillTransparency = 0.65
+    hl.OutlineColor = Color3.new(1, 1, 1)
+    hl.Parent = model
+
+    local bb = Instance.new("BillboardGui")
+    bb.Size = UDim2.fromOffset(150, 40)
+    bb.StudsOffset = Vector3.new(0, 3, 0)
+    bb.AlwaysOnTop = true
+    bb.Adornee = hrp
+    bb.Parent = model
+
+    local name = Instance.new("TextLabel")
+    name.Size = UDim2.new(1, 0, 0.5, 0)
+    name.BackgroundTransparency = 1
+    name.TextColor3 = Color3.new(1, 1, 1)
+    name.TextStrokeTransparency = 0
+    name.TextScaled = true
+    name.Text = label
+    name.Parent = bb
+
+    local hp = Instance.new("TextLabel")
+    hp.Size = UDim2.new(1, 0, 0.5, 0)
+    hp.Position = UDim2.new(0, 0, 0.5, 0)
+    hp.BackgroundTransparency = 1
+    hp.TextColor3 = Color3.fromRGB(0, 255, 120)
+    hp.TextStrokeTransparency = 0
+    hp.TextScaled = true
+    hp.Text = "100 HP"
+    hp.Parent = bb
+
+    espData[model] = { hl, bb }
+end
+
+task.spawn(function()
+    while task.wait(1) do
+        for model in pairs(espData) do
+            if not CFG.ESP.Enabled or not model.Parent then removeESP(model) end
+        end
+        if not CFG.ESP.Enabled then continue end
+
+        local root = myRoot()
+        if not root then continue end
+
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LP and alive(p.Character) then
+                local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+                if hrp and (hrp.Position - root.Position).Magnitude <= CFG.ESP.Distance then
+                    buildESP(p.Character, p.Name, Color3.fromRGB(255, 60, 60))
+                end
+            end
+        end
+
+        if CFG.ESP.NPC then
+            for _, folderName in ipairs({ "Enemies", "NPCs" }) do
+                local folder = workspace:FindFirstChild(folderName)
+                if folder then
+                    for _, m in ipairs(folder:GetChildren()) do
+                        local hrp = m:FindFirstChild("HumanoidRootPart")
+                        if hrp and (hrp.Position - root.Position).Magnitude <= CFG.ESP.Distance then
+                            buildESP(m, m.Name, Color3.fromRGB(255, 190, 60))
+                        end
+                    end
+                end
+            end
+        end
+
+        for model, d in pairs(espData) do
+            local hum = model:FindFirstChildOfClass("Humanoid")
+            if hum then
+                for _, l in ipairs(d[2]:GetChildren()) do
+                    if l:IsA("TextLabel") and l.Position.Y.Scale > 0 then
+                        l.Text = math.floor(hum.Health) .. " HP"
+                    end
+                end
+            end
+        end
+    end
+end)
+
+--==================== FOV / LÍNEA ====================
+local circle, line
+if Drawing then
+    circle = Drawing.new("Circle")
+    circle.Thickness = 1
+    circle.Color = Color3.fromRGB(255, 255, 255)
+    line = Drawing.new("Line")
+    line.Thickness = 1
+    line.Color = Color3.fromRGB(196, 42, 74)
+
+    RunService.RenderStepped:Connect(function()
+        local on = CFG.Silent.Enabled
+        circle.Visible = on
+        line.Visible = on and current ~= nil
+        if not on then return end
+        local c = Camera.ViewportSize / 2
+        circle.Position = c
+        circle.Radius = CFG.Silent.FOV / 2
+        if current then
+            local pos = Camera:WorldToViewportPoint(current.aim.Position)
+            line.From = c
+            line.To = Vector2.new(pos.X, pos.Y)
+        end
+    end)
+end
+
+--==================== MISC ====================
+task.spawn(function()
+    while task.wait(0.5) do
+        local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            if CFG.Misc.WalkSpeed > 0 then hum.WalkSpeed = CFG.Misc.WalkSpeed end
+            if CFG.Misc.JumpPower > 0 then
+                hum.UseJumpPower = true
+                hum.JumpPower = CFG.Misc.JumpPower
+            end
+        end
+    end
+end)
+
+--==================== UI LIB ====================
+local function new(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+
+local function corner(parent, r)
+    new("UICorner", { CornerRadius = UDim.new(0, r or 6) }, parent)
+end
+
+local ACCENT = Color3.fromRGB(196, 42, 74)
+
+local function section(parent, text)
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 22),
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = Color3.fromRGB(120, 120, 135),
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, parent)
+end
+
+local function toggle(parent, label, tbl, key)
+    local row = new("TextButton", {
+        Size = UDim2.new(1, 0, 0, 30),
+        BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+    }, parent)
+    corner(row)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -54, 1, 0),
+        Position = UDim2.fromOffset(10, 0),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = Color3.fromRGB(225, 225, 232),
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local pill = new("Frame", {
+        Size = UDim2.fromOffset(34, 18),
+        Position = UDim2.new(1, -44, 0.5, -9),
+        BackgroundColor3 = tbl[key] and ACCENT or Color3.fromRGB(60, 60, 72),
+        BorderSizePixel = 0,
+    }, row)
+    corner(pill, 9)
+
+    local dot = new("Frame", {
+        Size = UDim2.fromOffset(14, 14),
+        Position = tbl[key] and UDim2.new(1, -16, 0.5, -7) or UDim2.fromOffset(2, 2),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BorderSizePixel = 0,
+    }, pill)
+    corner(dot, 7)
+
+    row.MouseButton1Click:Connect(function()
+        tbl[key] = not tbl[key]
+        pill.BackgroundColor3 = tbl[key] and ACCENT or Color3.fromRGB(60, 60, 72)
+        dot.Position = tbl[key] and UDim2.new(1, -16, 0.5, -7) or UDim2.fromOffset(2, 2)
+    end)
+
+    return row
+end
+
+local function slider(parent, label, min, max, tbl, key, suffix)
+    local holder = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 44),
+        BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+        BorderSizePixel = 0,
+    }, parent)
+    corner(holder)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -60, 0, 20),
+        Position = UDim2.fromOffset(10, 4),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = Color3.fromRGB(225, 225, 232),
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, holder)
+
+    local val = new("TextLabel", {
+        Size = UDim2.fromOffset(50, 20),
+        Position = UDim2.new(1, -60, 0, 4),
+        BackgroundTransparency = 1,
+        Text = tostring(tbl[key]) .. (suffix or ""),
+        TextColor3 = ACCENT,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, holder)
+
+    local bar = new("Frame", {
+        Size = UDim2.new(1, -20, 0, 6),
+        Position = UDim2.new(0, 10, 1, -14),
+        BackgroundColor3 = Color3.fromRGB(52, 52, 64),
+        BorderSizePixel = 0,
+    }, holder)
+    corner(bar, 3)
+
+    local fill = new("Frame", {
+        Size = UDim2.new((tbl[key] - min) / (max - min), 0, 1, 0),
+        BackgroundColor3 = ACCENT,
+        BorderSizePixel = 0,
+    }, bar)
+    corner(fill, 3)
+
+    local function apply(x)
+        local rel = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+        local v = math.floor(min + rel * (max - min) + 0.5)
+        tbl[key] = v
+        fill.Size = UDim2.new((v - min) / (max - min), 0, 1, 0)
+        val.Text = tostring(v) .. (suffix or "")
+    end
+
+    local dragging = false
+    bar.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            apply(i.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            apply(i.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    return holder
+end
+
+local function dropdown(parent, label, options, tbl, key)
+    local holder = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 30),
+        BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+        BorderSizePixel = 0,
+    }, parent)
+    corner(holder)
+
+    local btn = new("TextButton", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+    }, holder)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -90, 1, 0),
+        Position = UDim2.fromOffset(10, 0),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = Color3.fromRGB(225, 225, 232),
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, holder)
+
+    local shown = new("TextLabel", {
+        Size = UDim2.fromOffset(78, 1),
+        Position = UDim2.new(1, -86, 0, 0),
+        BackgroundTransparency = 1,
+        Text = tostring(tbl[key]) .. "  v",
+        TextColor3 = ACCENT,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Right,
+    }, holder)
+
+    local list = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        Position = UDim2.new(0, 0, 1, 4),
+        BackgroundColor3 = Color3.fromRGB(26, 26, 34),
+        BorderSizePixel = 0,
+        Visible = false,
+        ClipsDescendants = true,
+        ZIndex = 5,
+    }, holder)
+    corner(list)
+    new("UIListLayout", { Padding = UDim.new(0, 2) }, list)
+
+    local open = false
+    btn.MouseButton1Click:Connect(function()
+        open = not open
+        list.Visible = open
+        list.Size = UDim2.new(1, 0, 0, open and (#options * 26 + 6) or 0)
+        holder.Size = UDim2.new(1, 0, 0, open and (30 + #options * 26 + 10) or 30)
+    end)
+
+    for _, opt in ipairs(options) do
+        local ob = new("TextButton", {
+            Size = UDim2.new(1, -8, 0, 24),
+            BackgroundColor3 = Color3.fromRGB(36, 36, 46),
+            BorderSizePixel = 0,
+            Text = opt,
+            TextColor3 = Color3.fromRGB(215, 215, 225),
+            Font = Enum.Font.Gotham,
+            TextSize = 11,
+        }, list)
+        ob.MouseButton1Click:Connect(function()
+            tbl[key] = opt
+            shown.Text = opt .. "  v"
+            open = false
+            list.Visible = false
+            list.Size = UDim2.new(1, 0, 0, 0)
+            holder.Size = UDim2.new(1, 0, 0, 30)
+        end)
+    end
+
+    return holder
+end
+
+local HOLDERS = {
+    Silent = function() holdingAim = not holdingAim end,
+    Combo  = function() holdingCombo = not holdingCombo end,
+    Macro  = function() holdingMacro = not holdingMacro end,
+    Dodge  = function() dodge() end,
+}
+
+local STATE = {
+    Silent = function() return holdingAim end,
+    Combo  = function() return holdingCombo end,
+    Macro  = function() return holdingMacro end,
+}
+
+local function keybind(parent, label, tbl, key)
+    if not isPC then
+        local row = new("TextButton", {
+            Size = UDim2.new(1, 0, 0, 30),
+            BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+            BorderSizePixel = 0,
+            Text = "",
+            AutoButtonColor = false,
+        }, parent)
+        corner(row)
+
+        new("TextLabel", {
+            Size = UDim2.new(1, -80, 1, 0),
+            Position = UDim2.fromOffset(10, 0),
+            BackgroundTransparency = 1,
+            Text = label,
+            TextColor3 = Color3.fromRGB(225, 225, 232),
+            Font = Enum.Font.Gotham,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+        }, row)
+
+        local pill = new("TextButton", {
+            Size = UDim2.fromOffset(58, 20),
+            Position = UDim2.new(1, -68, 0.5, -10),
+            BackgroundColor3 = Color3.fromRGB(46, 46, 58),
+            BorderSizePixel = 0,
+            Text = key == "Dodge" and "TOCAR" or "TAP",
+            TextColor3 = ACCENT,
+            Font = Enum.Font.GothamBold,
+            TextSize = 10,
+        }, row)
+        corner(pill, 4)
+
+        pill.MouseButton1Click:Connect(function()
+            local h = HOLDERS[key]
+            if h then h() end
+        end)
+
+        if STATE[key] then
+            task.spawn(function()
+                while row.Parent do
+                    task.wait(0.12)
+                    local on = STATE[key]()
+                    pill.BackgroundColor3 = on and ACCENT or Color3.fromRGB(46, 46, 58)
+                    pill.Text = on and "ON" or "TAP"
+                end
+            end)
+        end
+
+        return row
+    end
+
+    local row = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 30),
+        BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+        BorderSizePixel = 0,
+    }, parent)
+    corner(row)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -90, 1, 0),
+        Position = UDim2.fromOffset(10, 0),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = Color3.fromRGB(225, 225, 232),
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, row)
+
+    local btn = new("TextButton", {
+        Size = UDim2.fromOffset(72, 20),
+        Position = UDim2.new(1, -82, 0.5, -10),
+        BackgroundColor3 = Color3.fromRGB(46, 46, 58),
+        BorderSizePixel = 0,
+        Text = tbl[key].Name,
+        TextColor3 = ACCENT,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+    }, row)
+    corner(btn, 4)
+
+    local capturing = false
+    btn.MouseButton1Click:Connect(function()
+        capturing = true
+        btn.Text = "..."
+    end)
+
+    UserInputService.InputBegan:Connect(function(i, gp)
+        if capturing and not gp then
+            capturing = false
+            tbl[key] = i.KeyCode
+            btn.Text = i.KeyCode.Name
+        end
+    end)
+
+    return row
+end
+
+local function textbox(parent, label, tbl, key)
+    local holder = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 44),
+        BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+        BorderSizePixel = 0,
+    }, parent)
+    corner(holder)
+
+    new("TextLabel", {
+        Size = UDim2.new(1, -20, 0, 20),
+        Position = UDim2.fromOffset(10, 4),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = Color3.fromRGB(225, 225, 232),
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, holder)
+
+    local box = new("TextBox", {
+        Size = UDim2.new(1, -20, 0, 16),
+        Position = UDim2.fromOffset(10, 24),
+        BackgroundTransparency = 1,
+        Text = tbl[key],
+        TextColor3 = ACCENT,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+    }, holder)
+
+    box.FocusLost:Connect(function()
+        tbl[key] = box.Text:upper()
+        box.Text = tbl[key]
+    end)
+
+    return holder, box
+end
+
+--==================== HUB ====================
+local gui = new("ScreenGui", {
+    Name = "EXILIES",
+    ResetOnSpawn = false,
+    DisplayOrder = 99,
+}, playerGui)
+
+local main = new("Frame", {
+    Size = isPC and UDim2.fromOffset(570, 410) or UDim2.fromScale(0.96, 0.84),
+    Position = isPC and UDim2.new(0.5, -285, 0.5, -205) or UDim2.new(0.02, 0, 0.08, 0),
+    BackgroundColor3 = Color3.fromRGB(16, 16, 21),
+    BorderSizePixel = 0,
+    Active = true,
+    Draggable = true,
+}, gui)
+corner(main, 10)
+new("UIStroke", { Color = Color3.fromRGB(48, 48, 62), Thickness = 1 }, main)
+
+local header = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 36),
+    BackgroundColor3 = Color3.fromRGB(22, 22, 29),
+    BorderSizePixel = 0,
+}, main)
+corner(header, 10)
+
+new("TextLabel", {
+    Size = UDim2.fromOffset(200, 20),
+    Position = UDim2.fromOffset(14, 2),
+    BackgroundTransparency = 1,
+    Text = "EXILIES",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+new("TextLabel", {
+    Size = UDim2.fromOffset(200, 14),
+    Position = UDim2.fromOffset(14, 19),
+    BackgroundTransparency = 1,
+    Text = isPC and "blox fruits · pvp · pc" or "blox fruits · pvp · mobile",
+    TextColor3 = Color3.fromRGB(120, 120, 138),
+    Font = Enum.Font.Gotham,
+    TextSize = 9,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+local targetLabel = new("TextLabel", {
+    Size = UDim2.fromOffset(220, 36),
+    Position = UDim2.new(1, -230, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "target: -",
+    TextColor3 = Color3.fromRGB(0, 220, 160),
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Right,
+}, header)
+
+local tabBar = new("ScrollingFrame", {
+    Size = UDim2.new(1, -20, 0, 30),
+    Position = UDim2.fromOffset(10, 42),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 2,
+    ScrollBarImageColor3 = Color3.fromRGB(70, 70, 85),
+    ScrollingDirection = Enum.ScrollingDirection.X,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.X,
+}, main)
+new("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 6),
+}, tabBar)
+
+local content = new("Frame", {
+    Size = UDim2.new(1, -20, 1, -82),
+    Position = UDim2.fromOffset(10, 76),
+    BackgroundTransparency = 1,
+}, main)
+
+local pages, tabButtons = {}, {}
+
+local function selectTab(name)
+    for n, p in pairs(pages) do p.Visible = (n == name) end
+    for n, b in pairs(tabButtons) do
+        b.BackgroundColor3 = n == name and ACCENT or Color3.fromRGB(32, 32, 40)
+        b.TextColor3 = n == name and Color3.new(1, 1, 1) or Color3.fromRGB(170, 170, 182)
+    end
+    activeTab = name
+end
+
+local function makeTab(name)
+    local btn = new("TextButton", {
+        Size = UDim2.fromOffset(isPC and 92 or 70, 28),
+        BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+        BorderSizePixel = 0,
+        Text = name,
+        TextColor3 = Color3.fromRGB(170, 170, 182),
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+    }, tabBar)
+    corner(btn, 5)
+    btn.MouseButton1Click:Connect(function() selectTab(name) end)
+    tabButtons[name] = btn
+
+    local page = new("ScrollingFrame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Color3.fromRGB(70, 70, 85),
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Visible = false,
+    }, content)
+    new("UIListLayout", { Padding = UDim.new(0, 8) }, page)
+    pages[name] = page
+    return page
+end
+
+--==================== PESTAÑA 1: SILENT AIM ====================
+local tSilent = makeTab("Silent Aim")
+section(tSilent, "ESTADO")
+toggle(tSilent, "Activar silent aim", CFG.Silent, "Enabled")
+toggle(tSilent, "Aim visible (mueve cámara)", CFG.Visible, "Enabled")
+keybind(tSilent, "Tecla de aim", CFG.Keys, "Silent")
+
+section(tSilent, "APUNTADO")
+slider(tSilent, "FOV", 0, 2000, CFG.Silent, "FOV", " px")
+dropdown(tSilent, "Objetivo", { "Players", "NPCs", "Ambos" }, CFG.Silent, "Target")
+dropdown(tSilent, "Parte", { "Root", "Head" }, CFG.Silent, "Part")
+dropdown(tSilent, "Modo", { "hold", "always" }, CFG.Silent, "Mode")
+slider(tSilent, "Ventana de spoof", 5, 40, CFG.Silent, "Window", "")
+
+section(tSilent, "MÉTODO")
+dropdown(tSilent, "Disparo", { "keypress", "remote" }, CFG.Silent, "Method")
+
+--==================== PESTAÑA 2: MACRO ====================
+local tMacro = makeTab("Macro")
+
+local STARTS = {
+    ["Fruta"]   = { key = "4", fill = { "Z", "X", "C", "V" } },
+    ["Melee"]   = { key = "1", fill = { "Z", "X", "C" } },
+    ["Pistola"] = { key = "3", fill = { "Z", "X" } },
+    ["Espada"]  = { key = "2", fill = { "Z", "X" } },
+    ["Nada"]    = { key = "", fill = {} },
+}
+
+local slotBoxes = {}
+
+section(tMacro, "INICIO")
+toggle(tMacro, "Activar macro", CFG.Macro, "Enabled")
+keybind(tMacro, "Tecla de macro (mantener)", CFG.Keys, "Macro")
+dropdown(tMacro, "Inicia combo con", { "Fruta", "Melee", "Pistola", "Espada", "Nada" }, CFG.Macro, "Start")
+
+section(tMacro, "DELAY")
+toggle(tMacro, "Auto delay (por ping)", CFG.Macro, "AutoDelay")
+local delayInfo = new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 20),
+    BackgroundTransparency = 1,
+    Text = "delay: -",
+    TextColor3 = ACCENT,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, tMacro)
+slider(tMacro, "Delay manual (ms)", 55, 400, CFG.Macro, "Manual", "")
+
+task.spawn(function()
+    while task.wait(0.5) do
+        if CFG.Macro.AutoDelay then
+            delayInfo.Text = string.format("delay auto: %d ms  ·  ping: %d", autoDelay("Z"), getPing())
+        else
+            delayInfo.Text = string.format("delay manual: %d ms", CFG.Macro.Manual)
+        end
+    end
+end)
+
+section(tMacro, "SECUENCIA (10 SLOTS)")
+
+local grid = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 74),
+    BackgroundTransparency = 1,
+}, tMacro)
+new("UIGridLayout", {
+    CellSize = UDim2.fromOffset(98, 34),
+    CellPadding = UDim2.fromOffset(6, 6),
+}, grid)
+
+local ALLOWED = {
+    ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true, ["5"] = true,
+    Z = true, X = true, C = true, V = true, F = true, G = true, H = true,
+    Q = true, E = true, R = true, T = true,
+}
+
+for i = 1, 10 do
+    local cell = new("Frame", {
+        BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+        BorderSizePixel = 0,
+    }, grid)
+    corner(cell, 5)
+
+    new("TextLabel", {
+        Size = UDim2.fromOffset(16, 34),
+        BackgroundTransparency = 1,
+        Text = tostring(i),
+        TextColor3 = Color3.fromRGB(110, 110, 125),
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+    }, cell)
+
+    local box = new("TextBox", {
+        Size = UDim2.new(1, -22, 1, 0),
+        Position = UDim2.fromOffset(18, 0),
+        BackgroundTransparency = 1,
+        Text = CFG.Macro.Slots[i],
+        PlaceholderText = "-",
+        TextColor3 = ACCENT,
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+    }, cell)
+
+    box:GetPropertyChangedSignal("Text"):Connect(function()
+        local v = box.Text:upper():sub(1, 1)
+        if ALLOWED[v] then
+            CFG.Macro.Slots[i] = v
+            if box.Text ~= v then box.Text = v end
+        else
+            CFG.Macro.Slots[i] = ""
+        end
+        cell.BackgroundColor3 = CFG.Macro.Slots[i] ~= "" and Color3.fromRGB(52, 40, 48) or Color3.fromRGB(32, 32, 40)
+    end)
+
+    slotBoxes[i] = box
+end
+
+local rowM = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, tMacro)
+new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, rowM)
+
+local function macroBtn(text, cb)
+    local b = new("TextButton", {
+        Size = UDim2.fromOffset(110, 26),
+        BackgroundColor3 = Color3.fromRGB(46, 46, 58),
+        BorderSizePixel = 0,
+        Text = text,
+        TextColor3 = Color3.fromRGB(220, 220, 230),
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+    }, rowM)
+    corner(b, 4)
+    b.MouseButton1Click:Connect(cb)
+end
+
+macroBtn("Limpiar slots", function()
+    for i = 1, 10 do
+        CFG.Macro.Slots[i] = ""
+        slotBoxes[i].Text = ""
+    end
+end)
+
+macroBtn("Reaplicar inicio", function()
+    local s = STARTS[CFG.Macro.Start]
+    if not s then return end
+    for i = 1, 10 do
+        CFG.Macro.Slots[i] = ""
+        slotBoxes[i].Text = ""
+    end
+    if s.key ~= "" then
+        CFG.Macro.Slots[1] = s.key
+        slotBoxes[1].Text = s.key
+    end
+    for n, k in ipairs(s.fill) do
+        CFG.Macro.Slots[n + 1] = k
+        slotBoxes[n + 1].Text = k
+    end
+end)
+
+task.spawn(function()
+    local last
+    while task.wait(0.3) do
+        if CFG.Macro.Start ~= last then
+            last = CFG.Macro.Start
+            local s = STARTS[CFG.Macro.Start]
+            if s then
+                for i = 1, 10 do
+                    CFG.Macro.Slots[i] = ""
+                    slotBoxes[i].Text = ""
+                end
+                if s.key ~= "" then
+                    CFG.Macro.Slots[1] = s.key
+                    slotBoxes[1].Text = s.key
+                end
+                for n, k in ipairs(s.fill) do
+                    CFG.Macro.Slots[n + 1] = k
+                    slotBoxes[n + 1].Text = k
+                end
+            end
+        end
+    end
+end)
+
+--==================== PESTAÑA 3: ESP ====================
+local tESP = makeTab("ESP")
+section(tESP, "JUGADORES")
+toggle(tESP, "Activar ESP", CFG.ESP, "Enabled")
+toggle(tESP, "Incluir NPCs", CFG.ESP, "NPC")
+slider(tESP, "Distancia", 50, 2000, CFG.ESP, "Distance", " st")
+
+--==================== PESTAÑA 4: COMBO ====================
+local tCombo = makeTab("Combo")
+section(tCombo, "SKILLS")
+toggle(tCombo, "Activar combo", CFG.Combo, "Enabled")
+keybind(tCombo, "Tecla de combo", CFG.Keys, "Combo")
+local _, skillsBox = textbox(tCombo, "Orden de skills (separadas por coma)", CFG.Combo, "Skills")
+
+local presetOptions = { "Custom" }
+for k in pairs(PRESETS) do presetOptions[#presetOptions + 1] = k end
+table.sort(presetOptions)
+dropdown(tCombo, "Preset de fruta", presetOptions, CFG.Combo, "Preset")
+
+slider(tCombo, "Delay entre skills (ms)", 100, 600, CFG.Combo, "Delay", "")
+
+task.spawn(function()
+    local last = CFG.Combo.Preset
+    while task.wait(0.3) do
+        if CFG.Combo.Preset ~= last then
+            last = CFG.Combo.Preset
+            local p = PRESETS[CFG.Combo.Preset]
+            if p then
+                CFG.Combo.Skills = p.skills
+                skillsBox.Text = p.skills
+                for k in pairs(CD) do CD[k] = nil end
+                for k, v in pairs(p.cd) do CD[k] = v end
+            end
+        end
+    end
+end)
+
+--==================== PESTAÑA 5: TELEPORT ====================
+local tTP = makeTab("Teleport")
+
+local savedPos = nil
+local npcButtons, npcFilter = {}, ""
+
+local function tpTo(pos)
+    local root = myRoot()
+    if not root then return end
+    root.CFrame = CFrame.new(pos + Vector3.new(0, CFG.TP.Offset, 0))
+end
+
+section(tTP, "MOVIMIENTO")
+local rowTP = new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1 }, tTP)
+new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, rowTP)
+
+local function miniBtn(text, cb)
+    local b = new("TextButton", {
+        Size = UDim2.fromOffset(isPC and 104 or 92, 26),
+        BackgroundColor3 = Color3.fromRGB(46, 46, 58),
+        BorderSizePixel = 0,
+        Text = text,
+        TextColor3 = Color3.fromRGB(220, 220, 230),
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+    }, rowTP)
+    corner(b, 4)
+    b.MouseButton1Click:Connect(cb)
+    return b
+end
+
+miniBtn("Guardar pos", function()
+    local root = myRoot()
+    if root then savedPos = root.Position end
+end)
+miniBtn("Volver", function()
+    if savedPos then tpTo(savedPos) end
+end)
+miniBtn("TP cercano", function()
+    local root, best, bd = myRoot(), nil, math.huge
+    if not root then return end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP and alive(p.Character) then
+            local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local d = (hrp.Position - root.Position).Magnitude
+                if d < bd then best, bd = hrp.Position, d end
+            end
+        end
+    end
+    if best then tpTo(best) end
+end)
+
+slider(tTP, "Offset vertical", 0, 20, CFG.TP, "Offset", " st")
+toggle(tTP, "Solo bosses (HP >= 3000)", CFG.TP, "BossOnly")
+
+section(tTP, "JUGADOR")
+local rowP = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 }, tTP)
+
+local pBox = new("TextBox", {
+    Size = UDim2.new(1, -90, 1, 0),
+    BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+    BorderSizePixel = 0,
+    PlaceholderText = "nombre exacto",
+    Text = "",
+    TextColor3 = ACCENT,
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    ClearTextOnFocus = false,
+}, rowP)
+corner(pBox)
+
+local pBtn = new("TextButton", {
+    Size = UDim2.fromOffset(80, 26),
+    Position = UDim2.new(1, -80, 0, 0),
+    BackgroundColor3 = ACCENT,
+    BorderSizePixel = 0,
+    Text = "TP",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+}, rowP)
+corner(pBtn)
+pBtn.MouseButton1Click:Connect(function()
+    local p = Players:FindFirstChild(pBox.Text)
+    if p and alive(p.Character) then
+        local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+        if hrp then tpTo(hrp.Position) end
+    end
+end)
+
+section(tTP, "MOBS / NPCS")
+
+local search = new("TextBox", {
+    Size = UDim2.new(1, 0, 0, 26),
+    BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+    BorderSizePixel = 0,
+    PlaceholderText = "filtrar por nombre",
+    Text = "",
+    TextColor3 = Color3.fromRGB(220, 220, 230),
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    ClearTextOnFocus = false,
+}, tTP)
+corner(search)
+
+local listFrame = new("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 0, 190),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = Color3.fromRGB(70, 70, 85),
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, tTP)
+new("UIListLayout", { Padding = UDim.new(0, 4) }, listFrame)
+
+local function refreshNPCs()
+    for _, b in ipairs(npcButtons) do b:Destroy() end
+    npcButtons = {}
+    local root = myRoot()
+    if not root then return end
+    local found = {}
+    for _, folderName in ipairs({ "Enemies", "NPCs" }) do
+        local folder = workspace:FindFirstChild(folderName)
+        if folder then
+            for _, m in ipairs(folder:GetChildren()) do
+                local hum = m:FindFirstChildOfClass("Humanoid")
+                local hrp = m:FindFirstChild("HumanoidRootPart")
+                if hum and hrp and hum.Health > 0 then
+                    if npcFilter == "" or m.Name:lower():find(npcFilter:lower(), 1, true) then
+                        if not CFG.TP.BossOnly or hum.MaxHealth >= 3000 then
+                            found[#found + 1] = { m = m, hum = hum, pos = hrp.Position, d = (hrp.Position - root.Position).Magnitude }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(found, function(a, b) return a.d < b.d end)
+    for _, e in ipairs(found) do
+        local b = new("TextButton", {
+            Size = UDim2.new(1, -4, 0, 24),
+            BackgroundColor3 = Color3.fromRGB(32, 32, 40),
+            BorderSizePixel = 0,
+            Text = string.format("%s  [%d/%d]  %dst", e.m.Name, math.floor(e.hum.Health), math.floor(e.hum.MaxHealth), math.floor(e.d)),
+            TextColor3 = Color3.fromRGB(215, 215, 225),
+            Font = Enum.Font.Gotham,
+            TextSize = 10,
+            TextXAlignment = Enum.TextXAlignment.Left,
+        }, listFrame)
+        corner(b, 4)
+        b.MouseButton1Click:Connect(function() tpTo(e.pos) end)
+        npcButtons[#npcButtons + 1] = b
+    end
+end
+
+search:GetPropertyChangedSignal("Text"):Connect(function()
+    npcFilter = search.Text
+    refreshNPCs()
+end)
+
+task.spawn(function()
+    while task.wait(3) do
+        if activeTab == "Teleport" then refreshNPCs() end
+    end
+end)
+
+--==================== PESTAÑA 6: EXTRAS ====================
+local tExtra = makeTab("Extras")
+section(tExtra, "MOVILIDAD")
+toggle(tExtra, "Auto dodge", CFG.Dodge, "Enabled")
+keybind(tExtra, "Tecla de dodge", CFG.Keys, "Dodge")
+slider(tExtra, "Cooldown de dodge (x0.1s)", 1, 30, CFG.Dodge, "Cooldown", "")
+
+section(tExtra, "ESTADÍSTICAS")
+slider(tExtra, "WalkSpeed (0 = default)", 0, 300, CFG.Misc, "WalkSpeed", "")
+slider(tExtra, "JumpPower (0 = default)", 0, 300, CFG.Misc, "JumpPower", "")
+
+--==================== PESTAÑA 7: INFO ====================
+local tInfo = makeTab("Info")
+section(tInfo, "ATAJOS")
+for _, txt in ipairs({
+    isPC and "Insert  ·  abrir / cerrar hub" or "Botón HUB  ·  abrir / cerrar",
+    isPC and "Tecla aim  ·  mantener para enganchar" or "Botón AIM  ·  interruptor",
+    isPC and "Tecla combo  ·  mantener para castear" or "Botón CMB  ·  interruptor",
+    isPC and "Tecla macro  ·  ejecuta los 10 slots" or "Botón MCR  ·  ejecuta los 10 slots",
+    isPC and "Tecla dodge  ·  esquiva instantánea" or "Botón DDG  ·  esquiva instantánea",
+    "Click en un mob  ·  viajar hasta él",
+}) do
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 20),
+        BackgroundTransparency = 1,
+        Text = txt,
+        TextColor3 = Color3.fromRGB(190, 190, 200),
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, tInfo)
+end
+
+section(tInfo, "NOTAS")
+for _, txt in ipairs({
+    "El FOV se mide en píxeles desde el centro.",
+    "Modo always engancha sin apretar nada.",
+    "En NPCs el hit depende del rango del skill.",
+    "Los presets son estimaciones, ajustá CD a mano.",
+    "Offset alto si el boss tiene hitbox grande.",
+    "Build mobile: el método se fuerza a remote.",
+}) do
+    new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 26),
+        BackgroundTransparency = 1,
+        Text = txt,
+        TextColor3 = Color3.fromRGB(140, 140, 152),
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextWrapped = true,
+    }, tInfo)
+end
+
+new("TextLabel", {
+    Size = UDim2.fromOffset(90, 14),
+    Position = UDim2.new(1, -100, 1, -16),
+    BackgroundTransparency = 1,
+    Text = "EXILIES",
+    TextColor3 = Color3.fromRGB(70, 70, 86),
+    Font = Enum.Font.GothamBold,
+    TextSize = 9,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    ZIndex = 3,
+}, main)
+
+--==================== HUD MÓVIL ====================
+if not isPC then
+    local hud = new("ScreenGui", { Name = "EXILIES_HUD", ResetOnSpawn = false, DisplayOrder = 100 }, playerGui)
+
+    local bar = new("Frame", {
+        Size = UDim2.fromOffset(58, 216),
+        Position = UDim2.new(0, 10, 0.5, -108),
+        BackgroundTransparency = 1,
+    }, hud)
+    new("UIListLayout", { Padding = UDim.new(0, 8) }, bar)
+
+    local function act(text, fn, stateFn)
+        local b = new("TextButton", {
+            Size = UDim2.fromOffset(58, 44),
+            BackgroundColor3 = Color3.fromRGB(26, 26, 34),
+            BorderSizePixel = 0,
+            Text = text,
+            TextColor3 = Color3.new(1, 1, 1),
+            Font = Enum.Font.GothamBold,
+            TextSize = 11,
+        }, bar)
+        corner(b, 9)
+        new("UIStroke", { Color = Color3.fromRGB(60, 60, 74), Thickness = 1 }, b)
+        b.MouseButton1Click:Connect(fn)
+        if stateFn then
+            task.spawn(function()
+                while b.Parent do
+                    task.wait(0.1)
+                    b.BackgroundColor3 = stateFn() and ACCENT or Color3.fromRGB(26, 26, 34)
+                end
+            end)
+        end
+    end
+
+    act("AIM", function() holdingAim = not holdingAim end, function() return holdingAim end)
+    act("CMB", function() holdingCombo = not holdingCombo end, function() return holdingCombo end)
+    act("MCR", function() holdingMacro = not holdingMacro end, function() return holdingMacro end)
+    act("DDG", function() dodge() end)
+    act("HUB", function() gui.Enabled = not gui.Enabled end)
+end
+
+selectTab("Silent Aim")
+
+--==================== INPUT ====================
+UserInputService.InputBegan:Connect(function(i, gp)
+    if gp then return end
+    if i.KeyCode == Enum.KeyCode.Insert then
+        gui.Enabled = not gui.Enabled
+        return
+    end
+    if not isPC then return end
+    if i.KeyCode == CFG.Keys.Silent then holdingAim = true
+    elseif i.KeyCode == CFG.Keys.Combo then holdingCombo = true
+    elseif i.KeyCode == CFG.Keys.Macro then holdingMacro = true
+    elseif i.KeyCode == CFG.Keys.Dodge then dodge() end
+end)
+
+UserInputService.InputEnded:Connect(function(i)
+    if not isPC then return end
+    if i.KeyCode == CFG.Keys.Silent then holdingAim = false
+    elseif i.KeyCode == CFG.Keys.Combo then holdingCombo = false
+    elseif i.KeyCode == CFG.Keys.Macro then holdingMacro = false end
+end)
+
+RunService.RenderStepped:Connect(function()
+    targetLabel.Text = current and ("target: " .. current.name) or "target: -"
+end)
+
+print("[EXILIES] hub cargado · build " .. PLATFORM)
